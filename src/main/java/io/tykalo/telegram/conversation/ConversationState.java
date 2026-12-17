@@ -46,6 +46,8 @@ import java.util.UUID;
         @JsonSubTypes.Type(value = ConversationState.AddingTag.class, name = "ADDING_TAG"),
         @JsonSubTypes.Type(value = ConversationState.CreatingListTags.class, name = "CREATING_LIST_TAGS"),
         @JsonSubTypes.Type(value = ConversationState.CreatingListPendingCheck.class, name = "CREATING_LIST_PENDING_CHECK"),
+        @JsonSubTypes.Type(value = ConversationState.PendingItems.class, name = "PENDING_ITEMS"),
+        @JsonSubTypes.Type(value = ConversationState.RestoringItem.class, name = "RESTORING_ITEM"),
 })
 public sealed interface ConversationState {
 
@@ -197,5 +199,21 @@ public sealed interface ConversationState {
      * tags, so {@code selectedIds} only needs to remember the selection (by id) across re-renders.
      */
     record CreatingListPendingCheck(UUID newListId, List<UUID> selectedIds) implements ConversationState {
+    }
+
+    /**
+     * The "📥 Pending items" screen (TK-257) — navigation only (restore, drop, paging). Carries the page being
+     * shown so a restore or drop returns the user to where they were rather than to the first page. The drop
+     * confirmation shares this state.
+     */
+    record PendingItems(int page) implements ConversationState {
+    }
+
+    /**
+     * Picking the list to restore pending item {@code itemId} into (TK-257) — navigation only; the picked
+     * target id travels in the button's {@code callback_data}. Carries the pending-screen {@code page} to
+     * return to afterwards.
+     */
+    record RestoringItem(UUID itemId, int page) implements ConversationState {
     }
 }

@@ -22,7 +22,9 @@ import io.tykalo.telegram.conversation.ConversationState.ListView;
 import io.tykalo.telegram.conversation.ConversationState.Lists;
 import io.tykalo.telegram.conversation.ConversationState.MainMenu;
 import io.tykalo.telegram.conversation.ConversationState.MembersScreen;
+import io.tykalo.telegram.conversation.ConversationState.PendingItems;
 import io.tykalo.telegram.conversation.ConversationState.RenamingList;
+import io.tykalo.telegram.conversation.ConversationState.RestoringItem;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -52,7 +54,9 @@ class ConversationStateTest {
                 new EditingListTags(listId),
                 new AddingTag(listId, 13),
                 new CreatingListTags(ListType.CHECKLIST, "Groceries", 7),
-                new CreatingListPendingCheck(listId, List.of(UUID.randomUUID(), UUID.randomUUID())));
+                new CreatingListPendingCheck(listId, List.of(UUID.randomUUID(), UUID.randomUUID())),
+                new PendingItems(2),
+                new RestoringItem(UUID.randomUUID(), 1));
 
         for (final ConversationState state : all) {
             final String json = mapper.writeValueAsString(state);
@@ -105,5 +109,7 @@ class ConversationStateTest {
         assertThat(new ClosingListTarget(listId).expectsTextInput()).isFalse();
         assertThat(new EditingListTags(listId).expectsTextInput()).isFalse();
         assertThat(new CreatingListPendingCheck(listId, List.of()).expectsTextInput()).isFalse();
+        assertThat(new PendingItems(0).expectsTextInput()).isFalse();
+        assertThat(new RestoringItem(listId, 0).expectsTextInput()).isFalse();
     }
 }

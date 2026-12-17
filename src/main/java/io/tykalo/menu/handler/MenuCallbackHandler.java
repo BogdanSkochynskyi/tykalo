@@ -4,6 +4,7 @@ import io.tykalo.menu.CreateListService;
 import io.tykalo.menu.HelpService;
 import io.tykalo.menu.MenuService;
 import io.tykalo.menu.MyListsService;
+import io.tykalo.menu.PendingScreenService;
 import io.tykalo.menu.SettingsService;
 import io.tykalo.telegram.CallbackHandler;
 import io.tykalo.user.User;
@@ -17,11 +18,11 @@ import org.telegram.telegrambots.meta.api.objects.message.MaybeInaccessibleMessa
 /**
  * Handles the main-menu buttons (TK-181), claiming the {@code menu:} {@code callback_data} prefix.
  * {@code menu:my_lists} transitions to the My Lists screen (TK-182) and {@code menu:create} starts the
- * new-list flow (TK-185); {@code menu:help} opens the help screen (TK-189) and {@code menu:settings} the
- * settings screen (TK-196), all by editing the menu message in place. The remaining options' screens land
- * in later tickets (Shared → TK-191, Stats → TBD), so for now they answer with a short placeholder toast.
- * As each screen is built, its case here becomes a real transition. Callbacks that are not a {@code menu:}
- * action are left unclaimed.
+ * new-list flow (TK-185); {@code menu:help} opens the help screen (TK-189), {@code menu:settings} the
+ * settings screen (TK-196) and {@code menu:pending} the pending-items screen (TK-257), all by editing the
+ * menu message in place. The remaining options' screens land in later tickets (Shared → TK-191,
+ * Stats → TBD), so for now they answer with a short placeholder toast. As each screen is built, its case
+ * here becomes a real transition. Callbacks that are not a {@code menu:} action are left unclaimed.
  */
 @Component
 @RequiredArgsConstructor
@@ -32,6 +33,7 @@ public class MenuCallbackHandler implements CallbackHandler {
     private final CreateListService createListService;
     private final HelpService helpService;
     private final SettingsService settingsService;
+    private final PendingScreenService pendingScreenService;
 
     @Override
     public Optional<String> handle(final CallbackQuery callback) {
@@ -50,6 +52,9 @@ public class MenuCallbackHandler implements CallbackHandler {
         }
         if (data.equals(MenuService.SETTINGS)) {
             return openSettings(callback);
+        }
+        if (data.equals(MenuService.PENDING)) {
+            return openPending(callback);
         }
         return switch (data) {
             case MenuService.SHARED -> Optional.of("👥 Shared lists are coming soon.");
@@ -116,5 +121,20 @@ public class MenuCallbackHandler implements CallbackHandler {
         }
         settingsService.navigate(user.get(), messageId);
         return Optional.of("⚙️ Settings");
+    }
+
+    private Optional<String> openPending(final CallbackQuery callback) {
+        final MaybeInaccessibleMessage message = callback.getMessage();
+        final Long chatId = message == null ? null : message.getChatId();
+        final Integer messageId = message == null ? null : message.getMessageId();
+        if (chatId == null || messageId == null) {
+            return Optional.of("This button has expired.");
+        }
+        final Optional<User> user = userRepository.findByTgChatId(chatId);
+        if (user.isEmpty()) {
+            return Optional.of("This button has expired.");
+        }
+        pendingScreenService.navigate(user.get(), messageId, 0);
+        return Optional.of("📥 Pending");
     }
 }
