@@ -34,7 +34,7 @@ class MenuServiceTest {
     private MenuService service;
 
     @Test
-    void showMainMenu_setsMainMenuState_andSendsTheSixOptionKeyboard() {
+    void showMainMenu_setsMainMenuState_andSendsTheSevenOptionKeyboard() {
         // Arrange
         final User user = User.create(100L, "tester", ZoneId.of("Europe/Kyiv"), "en");
         final UUID userId = UUID.randomUUID();
@@ -48,13 +48,13 @@ class MenuServiceTest {
         final ArgumentCaptor<InlineKeyboardMarkup> keyboard = ArgumentCaptor.captor();
         verify(gateway).sendMarkdown(eq(100L), anyString(), keyboard.capture());
 
-        assertThat(keyboard.getValue().getKeyboard()).hasSize(3);
+        assertThat(keyboard.getValue().getKeyboard()).hasSize(4);
         final var callbackData = keyboard.getValue().getKeyboard().stream()
                 .flatMap(Collection::stream)
                 .map(InlineKeyboardButton::getCallbackData)
                 .toList();
         assertThat(callbackData).containsExactly(
                 MenuService.MY_LISTS, MenuService.SHARED, MenuService.CREATE,
-                MenuService.STATS, MenuService.SETTINGS, MenuService.HELP);
+                MenuService.STATS, MenuService.SETTINGS, MenuService.HELP, MenuService.PENDING);
     }
 }

@@ -9,6 +9,7 @@ import io.tykalo.menu.CreateListService;
 import io.tykalo.menu.HelpService;
 import io.tykalo.menu.MenuService;
 import io.tykalo.menu.MyListsService;
+import io.tykalo.menu.PendingScreenService;
 import io.tykalo.menu.SettingsService;
 import io.tykalo.user.User;
 import io.tykalo.user.UserRepository;
@@ -45,6 +46,9 @@ class MenuCallbackHandlerTest {
     @Mock
     private SettingsService settingsService;
 
+    @Mock
+    private PendingScreenService pendingScreenService;
+
     @InjectMocks
     private MenuCallbackHandler handler;
 
@@ -67,6 +71,25 @@ class MenuCallbackHandlerTest {
 
         assertThat(toast).get().asString().contains("Settings");
         verify(settingsService).navigate(user, MESSAGE_ID);
+    }
+
+    @Test
+    void pendingButton_opensThePendingScreenOnTheFirstPage() {
+        final User user = User.create(CHAT_ID, "tester", ZoneId.of("Europe/Kyiv"), "en");
+        when(userRepository.findByTgChatId(CHAT_ID)).thenReturn(Optional.of(user));
+
+        final Optional<String> toast = handler.handle(callbackOnMessage(MenuService.PENDING));
+
+        assertThat(toast).get().asString().contains("Pending");
+        verify(pendingScreenService).navigate(user, MESSAGE_ID, 0);
+    }
+
+    @Test
+    void pendingButton_reportsExpired_whenTheUserIsUnknown() {
+        when(userRepository.findByTgChatId(CHAT_ID)).thenReturn(Optional.empty());
+
+        assertThat(handler.handle(callbackOnMessage(MenuService.PENDING))).get().asString().contains("expired");
+        verifyNoInteractions(pendingScreenService);
     }
 
     @Test

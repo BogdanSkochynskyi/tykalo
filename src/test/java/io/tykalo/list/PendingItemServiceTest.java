@@ -3,6 +3,7 @@ package io.tykalo.list;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -19,6 +20,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 @ExtendWith(MockitoExtension.class)
 class PendingItemServiceTest {
@@ -31,6 +33,12 @@ class PendingItemServiceTest {
 
     @Mock
     private TaskRepository taskRepository;
+
+    @Mock
+    private ListPermissionService permissionService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
     private PendingItemService service;
@@ -176,5 +184,114 @@ class PendingItemServiceTest {
 
         // Assert
         verify(pendingItemRepository).deleteById(pendingId);
+    }
+
+    @Test
+    void findOwned_hidesAnotherUsersItem() {
+        // Arrange
+        final UUID pendingId = UUID.randomUUID();
+        when(pendingItemRepository.findById(pendingId))
+                .thenReturn(Optional.of(PendingItem.defer(UUID.randomUUID(), "Theirs", null, List.of(), null)));
+
+        // Act + Assert
+        assertThat(service.findOwned(userId, pendingId)).isEmpty();
+    }
+
+    @Test
+    void restoreAsActor_createsTask_removesItem_andAnnouncesTheAdd() {
+        // Arrange
+        final UUID pendingId = UUID.randomUUID();
+        final PendingItem item = PendingItem.defer(userId, "Buy milk", null, List.of(), null);
+        final TaskList target = listWithTags(List.of());
+        when(pendingItemRepository.findById(pendingId)).thenReturn(Optional.of(item));
+        when(listRepository.findById(target.getId())).thenReturn(Optional.of(target));
+        when(taskRepository.save(any(Task.class))).thenAnswer(inv -> inv.getArgument(0));
+
+        // Act
+        final Task task = service.restore(userId, pendingId, target.getId());
+
+        // Assert
+        assertThat(task.getTitle()).isEqualTo("Buy milk");
+        assertThat(task.getListId()).isEqualTo(target.getId());
+        verify(permissionService).requireCanAddItems(userId, target.getId());
+        verify(pendingItemRepository).delete(item);
+        verify(eventPublisher).publishEvent(new ListChangedEvent(target.getId()));
+        verify(eventPublisher).publishEvent(
+                new ListActivityEvent(target.getId(), userId, ListActivityEvent.Kind.ADDED, 1));
+    }
+
+    @Test
+    void restoreAsActor_throws_andTouchesNothing_whenItemBelongsToSomeoneElse() {
+        // Arrange
+        final UUID pendingId = UUID.randomUUID();
+        when(pendingItemRepository.findById(pendingId))
+                .thenReturn(Optional.of(PendingItem.defer(UUID.randomUUID(), "Theirs", null, List.of(), null)));
+
+        // Act + Assert
+        assertThatThrownBy(() -> service.restore(userId, pendingId, UUID.randomUUID()))
+                .isInstanceOf(IllegalArgumentException.class);
+        verifyNoInteractions(taskRepository, eventPublisher);
+        verify(pendingItemRepository, never()).delete(any());
+    }
+
+    @Test
+    void restoreAsActor_throws_whenTargetListIsClosed() {
+        // Arrange
+        final UUID pendingId = UUID.randomUUID();
+        final TaskList target = listWithTags(List.of());
+        target.setStatus(ListStatus.COMPLETED);
+        when(pendingItemRepository.findById(pendingId))
+                .thenReturn(Optional.of(PendingItem.defer(userId, "Buy milk", null, List.of(), null)));
+        when(listRepository.findById(target.getId())).thenReturn(Optional.of(target));
+
+        // Act + Assert
+        assertThatThrownBy(() -> service.restore(userId, pendingId, target.getId()))
+                .isInstanceOf(IllegalStateException.class);
+        verifyNoInteractions(taskRepository, eventPublisher);
+    }
+
+    @Test
+    void restoreAsActor_throws_andKeepsTheItem_whenActorMayNotAddToTarget() {
+        // Arrange
+        final UUID pendingId = UUID.randomUUID();
+        final TaskList target = listWithTags(List.of());
+        when(pendingItemRepository.findById(pendingId))
+                .thenReturn(Optional.of(PendingItem.defer(userId, "Buy milk", null, List.of(), null)));
+        when(listRepository.findById(target.getId())).thenReturn(Optional.of(target));
+        doThrow(new ListPermissionDeniedException(userId, target.getId(), "add items", null))
+                .when(permissionService).requireCanAddItems(userId, target.getId());
+
+        // Act + Assert
+        assertThatThrownBy(() -> service.restore(userId, pendingId, target.getId()))
+                .isInstanceOf(ListPermissionDeniedException.class);
+        verifyNoInteractions(taskRepository, eventPublisher);
+        verify(pendingItemRepository, never()).delete(any());
+    }
+
+    @Test
+    void drop_deletesTheActorsItem() {
+        // Arrange
+        final UUID pendingId = UUID.randomUUID();
+        final PendingItem item = PendingItem.defer(userId, "Buy milk", null, List.of(), null);
+        when(pendingItemRepository.findById(pendingId)).thenReturn(Optional.of(item));
+
+        // Act + Assert
+        assertThat(service.drop(userId, pendingId)).isTrue();
+        verify(pendingItemRepository).delete(item);
+    }
+
+    @Test
+    void drop_isANoOp_whenItemIsGoneOrForeign() {
+        // Arrange
+        final UUID gone = UUID.randomUUID();
+        final UUID foreign = UUID.randomUUID();
+        when(pendingItemRepository.findById(gone)).thenReturn(Optional.empty());
+        when(pendingItemRepository.findById(foreign))
+                .thenReturn(Optional.of(PendingItem.defer(UUID.randomUUID(), "Theirs", null, List.of(), null)));
+
+        // Act + Assert
+        assertThat(service.drop(userId, gone)).isFalse();
+        assertThat(service.drop(userId, foreign)).isFalse();
+        verify(pendingItemRepository, never()).delete(any());
     }
 }
