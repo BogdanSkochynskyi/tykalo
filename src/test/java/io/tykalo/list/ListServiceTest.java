@@ -133,7 +133,7 @@ class ListServiceTest {
     }
 
     @Test
-    void deleteList_softDeletes_bySettingArchivedAt() {
+    void deleteList_softDeletes_bySettingDeletedAtAndArchivedAt() {
         // Arrange
         final UUID id = UUID.randomUUID();
         final TaskList list = TaskList.checklist(owner(), "Doomed");
@@ -143,11 +143,12 @@ class ListServiceTest {
         listService.deleteList(id);
 
         // Assert
-        assertThat(list.getArchivedAt()).isNotNull();
+        assertThat(list.getDeletedAt()).isNotNull();
+        assertThat(list.getArchivedAt()).isEqualTo(list.getDeletedAt());
     }
 
     @Test
-    void deleteList_isNoOp_whenAlreadyArchived() {
+    void deleteList_marksAnArchivedListDeleted_keepingItsArchivedAt() {
         // Arrange
         final UUID id = UUID.randomUUID();
         final TaskList list = TaskList.checklist(owner(), "Doomed");
@@ -159,7 +160,25 @@ class ListServiceTest {
         listService.deleteList(id);
 
         // Assert
+        assertThat(list.getDeletedAt()).isNotNull();
         assertThat(list.getArchivedAt()).isEqualTo(firstArchive);
+    }
+
+    @Test
+    void deleteList_isNoOp_whenAlreadyDeleted() {
+        // Arrange
+        final UUID id = UUID.randomUUID();
+        final TaskList list = TaskList.checklist(owner(), "Doomed");
+        final Instant firstDelete = Instant.now().minusSeconds(60);
+        list.setDeletedAt(firstDelete);
+        list.setArchivedAt(firstDelete);
+        when(listRepository.findById(id)).thenReturn(Optional.of(list));
+
+        // Act
+        listService.deleteList(id);
+
+        // Assert
+        assertThat(list.getDeletedAt()).isEqualTo(firstDelete);
     }
 
     @Test

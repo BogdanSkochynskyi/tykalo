@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.tykalo.menu.ArchiveScreenService;
 import io.tykalo.menu.CreateListService;
 import io.tykalo.menu.HelpService;
 import io.tykalo.menu.MenuService;
@@ -49,6 +50,9 @@ class MenuCallbackHandlerTest {
     @Mock
     private PendingScreenService pendingScreenService;
 
+    @Mock
+    private ArchiveScreenService archiveScreenService;
+
     @InjectMocks
     private MenuCallbackHandler handler;
 
@@ -90,6 +94,25 @@ class MenuCallbackHandlerTest {
 
         assertThat(handler.handle(callbackOnMessage(MenuService.PENDING))).get().asString().contains("expired");
         verifyNoInteractions(pendingScreenService);
+    }
+
+    @Test
+    void archiveButton_opensTheArchiveScreen() {
+        final User user = User.create(CHAT_ID, "tester", ZoneId.of("Europe/Kyiv"), "en");
+        when(userRepository.findByTgChatId(CHAT_ID)).thenReturn(Optional.of(user));
+
+        final Optional<String> toast = handler.handle(callbackOnMessage(MenuService.ARCHIVE));
+
+        assertThat(toast).get().asString().contains("Archive");
+        verify(archiveScreenService).open(user, MESSAGE_ID);
+    }
+
+    @Test
+    void archiveButton_reportsExpired_whenTheUserIsUnknown() {
+        when(userRepository.findByTgChatId(CHAT_ID)).thenReturn(Optional.empty());
+
+        assertThat(handler.handle(callbackOnMessage(MenuService.ARCHIVE))).get().asString().contains("expired");
+        verifyNoInteractions(archiveScreenService);
     }
 
     @Test

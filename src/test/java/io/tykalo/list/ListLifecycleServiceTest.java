@@ -11,8 +11,10 @@ import static org.mockito.Mockito.when;
 import io.tykalo.user.User;
 import java.time.Instant;
 import java.time.ZoneId;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -214,10 +216,88 @@ class ListLifecycleServiceTest {
         final Instant from = Instant.now().minusSeconds(86_400);
         final Instant to = Instant.now();
         final TaskList archived = listWithStatus(ListStatus.ARCHIVED);
-        when(listRepository.findByOwnerIdAndStatusAndClosedAtBetween(ownerId, ListStatus.ARCHIVED, from, to))
-                .thenReturn(List.of(archived));
+        when(listRepository.findByOwnerIdAndStatusAndDeletedAtIsNullAndClosedAtBetween(
+                ownerId, ListStatus.ARCHIVED, from, to)).thenReturn(List.of(archived));
 
         // Act + Assert
         assertThat(service.findArchivedByOwner(ownerId, from, to)).containsExactly(archived);
+    }
+
+    @Test
+    void restore_transitionsArchivedToActive_clearsTimestamps_andPublishesEvent() {
+        // Arrange
+        final TaskList list = listWithStatus(ListStatus.ARCHIVED);
+        list.setClosedAt(Instant.now().minusSeconds(3600));
+        list.setArchivedAt(Instant.now());
+        when(listRepository.findById(list.getId())).thenReturn(Optional.of(list));
+
+        // Act
+        final TaskList result = service.restore(actor, list.getId());
+
+        // Assert
+        verify(permissionService).requireCanRestoreList(actor, list.getId());
+        assertThat(result.getStatus()).isEqualTo(ListStatus.ACTIVE);
+        assertThat(result.getArchivedAt()).isNull();
+        assertThat(result.getClosedAt()).isNull();
+        verify(eventPublisher).publishEvent(new ListRestoredEvent(list.getId(), actor));
+    }
+
+    @Test
+    void restore_throws_whenNotArchived() {
+        // Arrange
+        final TaskList list = listWithStatus(ListStatus.COMPLETED);
+        when(listRepository.findById(list.getId())).thenReturn(Optional.of(list));
+
+        // Act + Assert
+        assertThatThrownBy(() -> service.restore(actor, list.getId())).isInstanceOf(IllegalStateException.class);
+        assertThat(list.getStatus()).isEqualTo(ListStatus.COMPLETED);
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    void restore_throws_andDoesNotTouchList_whenNotOwner() {
+        // Arrange
+        final TaskList list = listWithStatus(ListStatus.ARCHIVED);
+        doThrow(new ListPermissionDeniedException(actor, list.getId(), "restore list", ListMemberRole.EDITOR))
+                .when(permissionService).requireCanRestoreList(actor, list.getId());
+
+        // Act + Assert
+        assertThatThrownBy(() -> service.restore(actor, list.getId()))
+                .isInstanceOf(ListPermissionDeniedException.class);
+        assertThat(list.getStatus()).isEqualTo(ListStatus.ARCHIVED);
+    }
+
+    @Test
+    void transitions_rejectADeletedList() {
+        // Arrange
+        final TaskList list = listWithStatus(ListStatus.ARCHIVED);
+        list.setDeletedAt(Instant.now());
+        when(listRepository.findById(list.getId())).thenReturn(Optional.of(list));
+
+        // Act + Assert
+        assertThatThrownBy(() -> service.restore(actor, list.getId())).isInstanceOf(IllegalArgumentException.class);
+        assertThat(list.getStatus()).isEqualTo(ListStatus.ARCHIVED);
+    }
+
+    @Test
+    void findClosed_delegatesToTheAccessibleQuery() {
+        // Arrange
+        final UUID userId = UUID.randomUUID();
+        final TaskList completed = listWithStatus(ListStatus.COMPLETED);
+        final Set<ListStatus> statuses = EnumSet.of(ListStatus.COMPLETED, ListStatus.ARCHIVED);
+        when(listRepository.findClosedAccessible(userId, statuses)).thenReturn(List.of(completed));
+
+        // Act + Assert
+        assertThat(service.findClosed(userId, statuses)).containsExactly(completed);
+    }
+
+    @Test
+    void findClosed_rejectsActiveOrEmptyStatuses() {
+        final UUID userId = UUID.randomUUID();
+
+        assertThatThrownBy(() -> service.findClosed(userId, EnumSet.of(ListStatus.ACTIVE)))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> service.findClosed(userId, EnumSet.noneOf(ListStatus.class)))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }

@@ -63,8 +63,13 @@ public class TaskList {
     @Column(name = "created_at", nullable = false, updatable = false)
     private @Nullable Instant createdAt;
 
+    // Hidden from the active views: set both when archived (TK-252) and when deleted.
     @Column(name = "archived_at")
     private @Nullable Instant archivedAt;
+
+    // Soft-delete authority (TK-260): a deleted list never resurfaces, not even in the archive.
+    @Column(name = "deleted_at")
+    private @Nullable Instant deletedAt;
 
     // Lifecycle (TK-251). The state machine transitions live in the service layer (TK-252).
     @Enumerated(EnumType.STRING)

@@ -15,8 +15,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * CRUD operations over {@link TaskList}. Deletion is soft: a list keeps its row and only gets an
- * {@code archivedAt} stamp, so foreign keys from tasks (and later nudge logs) stay intact.
+ * CRUD operations over {@link TaskList}. Deletion is soft: a list keeps its row and gets a
+ * {@code deletedAt} stamp (plus {@code archivedAt}, which hides it from the active views), so foreign keys
+ * from tasks (and later nudge logs) stay intact. Deleting an already archived list works the same way.
  */
 @Service
 @RequiredArgsConstructor
@@ -181,9 +182,14 @@ public class ListService {
     public void deleteList(final UUID id) {
         final TaskList list = listRepository.findById(id)
                 .orElseThrow(() -> new IllegalArgumentException("List not found: " + id));
-        if (list.getArchivedAt() == null) {
-            list.setArchivedAt(Instant.now());
-            log.info("Soft-deleted list id={}", id);
+        if (list.getDeletedAt() != null) {
+            return;
         }
+        final Instant now = Instant.now();
+        list.setDeletedAt(now);
+        if (list.getArchivedAt() == null) {
+            list.setArchivedAt(now);
+        }
+        log.info("Soft-deleted list id={} (status {})", id, list.getStatus());
     }
 }

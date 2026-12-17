@@ -22,8 +22,8 @@ import org.telegram.telegrambots.meta.api.objects.replykeyboard.buttons.InlineKe
  *
  * <p>Each button carries a {@code menu:*} {@code callback_data} routed back to
  * {@link io.tykalo.menu.handler.MenuCallbackHandler}. The destination screens land in later tickets
- * (My Lists → TK-182, Create → TK-185, Settings → TK-186, Pending → TK-257; Shared → TK-191, Stats → TBD),
- * so the not-yet-built ones are placeholders for now.
+ * (My Lists → TK-182, Create → TK-185, Settings → TK-186, Pending → TK-257, Archive → TK-260;
+ * Shared → TK-191, Stats → TBD), so the not-yet-built ones are placeholders for now.
  */
 @Service
 @RequiredArgsConstructor
@@ -37,6 +37,7 @@ public class MenuService {
     public static final String SETTINGS = "menu:settings";
     public static final String HELP = "menu:help";
     public static final String PENDING = "menu:pending";
+    public static final String ARCHIVE = "menu:archive";
 
     private static final String MENU_TEXT = """
             🏠 Main menu
@@ -69,7 +70,7 @@ public class MenuService {
                         row(button("📋 My Lists", MY_LISTS), button("👥 Shared with me", SHARED)),
                         row(button("➕ Create new list", CREATE), button("📊 Stats", STATS)),
                         row(button("⚙️ Settings", SETTINGS), button("❓ Help", HELP)),
-                        row(button("📥 Pending", PENDING))))
+                        row(button("📥 Pending", PENDING), button("📦 Archive", ARCHIVE))))
                 .build();
     }
 

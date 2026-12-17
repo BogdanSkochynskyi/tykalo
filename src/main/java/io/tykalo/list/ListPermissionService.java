@@ -72,6 +72,12 @@ public class ListPermissionService {
         return hasRole(userId, listId, OWNERS);
     }
 
+    /** Whether the user may restore an archived list back to ACTIVE (TK-260) — OWNER only. */
+    @Transactional(readOnly = true)
+    public boolean canRestoreList(final UUID userId, final UUID listId) {
+        return hasRole(userId, listId, OWNERS);
+    }
+
     /** Whether the user may transfer ownership — OWNER only. */
     @Transactional(readOnly = true)
     public boolean canTransferOwnership(final UUID userId, final UUID listId) {
@@ -106,6 +112,12 @@ public class ListPermissionService {
     @Transactional(readOnly = true)
     public void requireCanDeleteList(final UUID userId, final UUID listId) {
         require(canDeleteList(userId, listId), userId, listId, "delete list");
+    }
+
+    /** Asserts {@link #canRestoreList}; throws {@link ListPermissionDeniedException} otherwise. */
+    @Transactional(readOnly = true)
+    public void requireCanRestoreList(final UUID userId, final UUID listId) {
+        require(canRestoreList(userId, listId), userId, listId, "restore list");
     }
 
     /** Asserts {@link #canManageMembers}; throws {@link ListPermissionDeniedException} otherwise. */

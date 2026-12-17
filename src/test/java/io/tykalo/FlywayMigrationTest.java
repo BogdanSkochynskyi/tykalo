@@ -151,7 +151,7 @@ class FlywayMigrationTest extends AbstractIntegrationTest {
         assertThat(columns).containsExactlyInAnyOrder(
                 "id", "owner_id", "name", "type", "recurrence_rule",
                 "nudger_default_policy", "created_at", "archived_at",
-                "status", "closed_at", "tags", "auto_close");
+                "status", "closed_at", "tags", "auto_close", "deleted_at");
     }
 
     @Test

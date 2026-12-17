@@ -5,7 +5,7 @@ import java.util.UUID;
 /**
  * Signals that a list transitioned {@code COMPLETED -> ACTIVE} via {@link ListLifecycleService#reopen}
  * (TK-252) — the user changed their mind after closing it. Restoring an {@code ARCHIVED} list is a
- * separate operation (TK-260) and does not fire this event.
+ * separate operation (TK-260) that fires {@link ListRestoredEvent} instead.
  *
  * @param listId  the list that was reopened
  * @param actorId the user who reopened it
