@@ -55,6 +55,7 @@ class MenuServiceTest {
                 .toList();
         assertThat(callbackData).containsExactly(
                 MenuService.MY_LISTS, MenuService.SHARED, MenuService.CREATE,
-                MenuService.STATS, MenuService.SETTINGS, MenuService.HELP, MenuService.PENDING);
+                MenuService.STATS, MenuService.SETTINGS, MenuService.HELP, MenuService.PENDING,
+                MenuService.ARCHIVE);
     }
 }

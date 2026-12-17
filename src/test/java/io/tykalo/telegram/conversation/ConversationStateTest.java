@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import io.tykalo.list.ListType;
+import io.tykalo.menu.ArchiveTab;
 import io.tykalo.menu.HelpTopic;
 import io.tykalo.telegram.conversation.ConversationState.AddingItems;
 import io.tykalo.telegram.conversation.ConversationState.ClosingList;
@@ -56,7 +57,9 @@ class ConversationStateTest {
                 new CreatingListTags(ListType.CHECKLIST, "Groceries", 7),
                 new CreatingListPendingCheck(listId, List.of(UUID.randomUUID(), UUID.randomUUID())),
                 new PendingItems(2),
-                new RestoringItem(UUID.randomUUID(), 1));
+                new RestoringItem(UUID.randomUUID(), 1),
+                new ConversationState.Archive(ArchiveTab.ARCHIVED, 3),
+                new ConversationState.ArchivedListView(listId, ArchiveTab.ALL, 0));
 
         for (final ConversationState state : all) {
             final String json = mapper.writeValueAsString(state);
@@ -111,5 +114,7 @@ class ConversationStateTest {
         assertThat(new CreatingListPendingCheck(listId, List.of()).expectsTextInput()).isFalse();
         assertThat(new PendingItems(0).expectsTextInput()).isFalse();
         assertThat(new RestoringItem(listId, 0).expectsTextInput()).isFalse();
+        assertThat(new ConversationState.Archive(ArchiveTab.ALL, 0).expectsTextInput()).isFalse();
+        assertThat(new ConversationState.ArchivedListView(listId, ArchiveTab.ALL, 0).expectsTextInput()).isFalse();
     }
 }

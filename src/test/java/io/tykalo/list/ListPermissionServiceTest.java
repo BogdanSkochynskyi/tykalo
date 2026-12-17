@@ -49,6 +49,7 @@ class ListPermissionServiceTest {
         assertThat(service.canEditList(USER, LIST)).isTrue();
         assertThat(service.canManageMembers(USER, LIST)).isTrue();
         assertThat(service.canDeleteList(USER, LIST)).isTrue();
+        assertThat(service.canRestoreList(USER, LIST)).isTrue();
         assertThat(service.canTransferOwnership(USER, LIST)).isTrue();
     }
 
@@ -63,6 +64,7 @@ class ListPermissionServiceTest {
         assertThat(service.canEditList(USER, LIST)).isTrue();
         assertThat(service.canManageMembers(USER, LIST)).isTrue();
         assertThat(service.canDeleteList(USER, LIST)).isFalse();
+        assertThat(service.canRestoreList(USER, LIST)).isFalse();
         assertThat(service.canTransferOwnership(USER, LIST)).isFalse();
     }
 
@@ -77,6 +79,7 @@ class ListPermissionServiceTest {
         assertThat(service.canEditList(USER, LIST)).isFalse();
         assertThat(service.canManageMembers(USER, LIST)).isFalse();
         assertThat(service.canDeleteList(USER, LIST)).isFalse();
+        assertThat(service.canRestoreList(USER, LIST)).isFalse();
         assertThat(service.canTransferOwnership(USER, LIST)).isFalse();
     }
 
@@ -87,7 +90,7 @@ class ListPermissionServiceTest {
         for (final BiPredicate<UUID, UUID> check : java.util.List.<BiPredicate<UUID, UUID>>of(
                 service::canView, service::canAddItems, service::canToggleItems, service::canDeferItems,
                 service::canEditList, service::canManageMembers, service::canDeleteList,
-                service::canTransferOwnership)) {
+                service::canRestoreList, service::canTransferOwnership)) {
             assertThat(check.test(USER, LIST)).isFalse();
         }
     }

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.annotation.JsonSubTypes;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import io.tykalo.list.ListMemberRole;
 import io.tykalo.list.ListType;
+import io.tykalo.menu.ArchiveTab;
 import io.tykalo.menu.HelpTopic;
 import java.util.List;
 import java.util.UUID;
@@ -48,6 +49,8 @@ import java.util.UUID;
         @JsonSubTypes.Type(value = ConversationState.CreatingListPendingCheck.class, name = "CREATING_LIST_PENDING_CHECK"),
         @JsonSubTypes.Type(value = ConversationState.PendingItems.class, name = "PENDING_ITEMS"),
         @JsonSubTypes.Type(value = ConversationState.RestoringItem.class, name = "RESTORING_ITEM"),
+        @JsonSubTypes.Type(value = ConversationState.Archive.class, name = "ARCHIVE"),
+        @JsonSubTypes.Type(value = ConversationState.ArchivedListView.class, name = "ARCHIVED_LIST_VIEW"),
 })
 public sealed interface ConversationState {
 
@@ -215,5 +218,19 @@ public sealed interface ConversationState {
      * return to afterwards.
      */
     record RestoringItem(UUID itemId, int page) implements ConversationState {
+    }
+
+    /**
+     * The "📦 Archive" screen (TK-260) — navigation only (tabs, paging, opening a closed list). Carries the
+     * selected {@code tab} and {@code page} so returning from a list lands where the user was.
+     */
+    record Archive(ArchiveTab tab, int page) implements ConversationState {
+    }
+
+    /**
+     * A closed list opened read-only from the archive (TK-260) — navigation only (reopen, move to archive,
+     * restore, delete and their confirmations). Carries the archive {@code tab} and {@code page} to go back to.
+     */
+    record ArchivedListView(UUID listId, ArchiveTab tab, int page) implements ConversationState {
     }
 }
