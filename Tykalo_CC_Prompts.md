@@ -1005,6 +1005,196 @@ Backfill `list_members` for existing lists. Runs as a Flyway migration after TK-
 
 ---
 
+# Phase 1.6 — List Lifecycle
+
+Structural completion of the lists model: lifecycle states, carry-over for unfinished items via pending_items bucket, list+task tags for matching, retrospective archive view. 10 tickets, ~19 days (~3-4 weeks part-time).
+
+Triggered during Phase 2 planning when it became clear lists accumulate forever without lifecycle, degrading UX.
+
+## TK-251 (TYK-116) — Migration: list lifecycle status + tags + auto_close
+
+**Epic:** List Lifecycle · **Estimate:** 1pt · **Priority:** Urgent · **Foundation, blocks TK-252/253/254/258/259/260**
+
+Migration for lifecycle states + list tags. Base structure for entire epic.
+
+**Acceptance:**
+- `V?__list_lifecycle.sql`:
+  - `ALTER lists ADD COLUMN status VARCHAR NOT NULL DEFAULT 'ACTIVE'` — enum ACTIVE/COMPLETED/ARCHIVED
+  - `ALTER lists ADD COLUMN closed_at TIMESTAMPTZ`
+  - `ALTER lists ADD COLUMN tags TEXT[] NOT NULL DEFAULT '{}'`
+  - `ALTER lists ADD COLUMN auto_close BOOLEAN NOT NULL DEFAULT false`
+  - Existing `archived_at` stays — maps to status=ARCHIVED + closed_at
+  - `CREATE INDEX idx_lists_tags ON lists USING GIN(tags)` for tag matching
+  - `CREATE INDEX idx_lists_status_owner ON lists(status, owner_id)` for filtering
+- Entity update: add `ListStatus` enum, fields to List
+- Backfill: all lists with archived_at NOT NULL → status=ARCHIVED, closed_at=archived_at
+- Tests: clean migration on fresh DB, backfill verified
+
+---
+
+## TK-252 (TYK-117) — List lifecycle states service layer
+
+**Epic:** List Lifecycle · **Estimate:** 2pt · **Priority:** Urgent · **Deps:** TK-251
+
+Service layer for lifecycle transitions ACTIVE → COMPLETED → ARCHIVED.
+
+**Acceptance:**
+- `ListLifecycleService` with `markCompleted`, `markArchived`, `reopen`
+- Permission checks (TK-192): OWNER+EDITOR can close/reopen
+- Repository methods: `findActiveByOwner`, `findArchivedByOwner(fromDate, toDate)`
+- Events: `ListCompletedEvent`, `ListArchivedEvent`, `ListReopenedEvent`
+- No COMPLETED → ACTIVE without explicit reopen; no ARCHIVED → ACTIVE without restore
+- Tests: all transitions, permission denials, invalid transitions
+
+---
+
+## TK-255 (TYK-118) — pending_items table + entity + service
+
+**Epic:** List Lifecycle · **Estimate:** 1pt · **Priority:** Urgent · **Foundation, blocks TK-254/256/257/258**
+
+Independent table for items "saved for later" — separate from list lifecycle.
+
+**Acceptance:**
+- `V?__pending_items_table.sql`: id, user_id FK CASCADE, title, original_list_id FK SET NULL, original_list_tags TEXT[], source_task_id, deferred_at, deferred_until?
+- Indexes: `(user_id, deferred_at DESC)`, `GIN(original_list_tags)`
+- Entity `PendingItem` + repository `PendingItemRepository`
+- Service `PendingItemService`: `defer`, `findByTags`, `findAll`, `restore`, `delete`
+- Tests: CRUD, tag matching, cascade
+
+---
+
+## TK-256 (TYK-119) — "Save for later" action from task
+
+**Epic:** List Lifecycle · **Estimate:** 2pt · **Priority:** High · **Deps:** TK-255, TK-183
+
+Action on task that moves item to pending_items bucket.
+
+**Acceptance:**
+- `📌 Save for later` button on task in list view
+- Creates PendingItem with original_list_id, tags, source_task_id, deferred_at
+- Task status → DEFERRED (new enum value) or archived_at
+- Task no longer shown in active list items
+- Bot reply: "Saved 'X' for later. View in 📥 Pending"
+- Permission: MEMBER+
+- Tests: action flow, multi-user
+
+---
+
+## TK-254 (TYK-120) — Close list flow with carry-over decision
+
+**Epic:** List Lifecycle · **Estimate:** 3pt · **Priority:** Urgent · **Deps:** TK-252, TK-255
+
+Core feature — closing list with options for unfinished items.
+
+**Acceptance:**
+- `🏁 Close list` button in list view or settings menu
+- If all done → simple confirmation → markCompleted
+- If unfinished items:
+  - Screen "Close list 'X'" with 3 unfinished count
+  - Options checkboxes: ☐ Save unfinished for later · ☐ Move to another list
+  - Save for later → batch-create PendingItems → markCompleted
+  - Move to another list → list picker → migrate tasks → markCompleted
+  - Both unset → confirm "Drop unfinished?" → just markCompleted
+- Permission: OWNER+EDITOR
+- COMPLETED list has `🔄 Reopen` action
+- Conversation state: `CLOSING_LIST(listId)` → optional `CLOSING_LIST_TARGET(listId)`
+- Tests: all branches, permissions
+
+---
+
+## TK-253 (TYK-121) — Auto-close detection
+
+**Epic:** List Lifecycle · **Estimate:** 2pt · **Priority:** High · **Deps:** TK-254
+
+Auto-detection that all items done + per-list auto-close setting.
+
+**Acceptance:**
+- Listener on `TaskCompletedEvent`:
+  - Check if all active items DONE
+  - Based on `list.auto_close`:
+    - false (default): prompt "All done! Close list?" with Yes/Keep open
+    - true: silently markCompleted
+- Toggle in list settings menu (TK-186): `🤖 Auto-close when done`
+- "Keep open" suppresses prompt for 1h (Redis flag)
+- Skip ROUTINE and INBOX types
+- Multi-user: prompt only to OWNER+EDITOR
+- Tests: detection, both modes, skip cases
+
+---
+
+## TK-257 (TYK-122) — Pending items screen
+
+**Epic:** List Lifecycle · **Estimate:** 2pt · **Priority:** High · **Deps:** TK-255, TK-187
+
+UI for viewing pending items, accessible from Main menu.
+
+**Acceptance:**
+- `📥 Pending` in Main menu (update TK-181)
+- Screen "📥 Pending items": items grouped by original_list_id, each with `🔄 Restore` / `🗑️ Drop`
+- Restore → list picker → migrate to target list as Task
+- Drop → confirmation → delete
+- Pagination if > 20
+- Sort by deferred_at DESC
+- Conversation state: `PENDING_ITEMS` → `RESTORING_ITEM(itemId)`
+- Tests: empty/with items, restore, drop, pagination
+
+---
+
+## TK-259 (TYK-123) — List tags UI
+
+**Epic:** List Lifecycle · **Estimate:** 2pt · **Priority:** High · **Deps:** TK-251, TK-186
+
+UI for managing tags on a list. Needed for pending items matching (TK-258).
+
+**Acceptance:**
+- `🏷️ Tags` button in list settings menu
+- Screen "Tags for 'X'": chip-style display + Add tag prompt + tap-to-remove
+- Validation: letters/digits only, max 30 chars, lowercased, unique
+- Quick-add suggestions: shopping, groceries, work, home, health, bills
+- Permission: OWNER+EDITOR
+- Conversation state: `EDITING_LIST_TAGS(listId)` → `ADDING_TAG(listId)`
+- Tests: add/remove, validation, normalization
+
+---
+
+## TK-258 (TYK-124) — New list — match pending items by tags
+
+**Epic:** List Lifecycle · **Estimate:** 2pt · **Priority:** High · **Deps:** TK-255, TK-259, TK-185
+
+On new list creation with tags, check pending_items for matches, offer to add.
+
+**Acceptance:**
+- Extend TK-185 new list flow with Step 3: tags input (skippable)
+- After list created, query pending_items WHERE original_list_tags && new_list.tags AND user_id = current
+- If matches: screen "Add matching pending items?" with checkboxes (all selected default)
+  - `✅ Add selected` → migrate to new list, remove from pending
+  - `🗑️ Drop selected` → remove from pending
+  - `⏭️ Skip` → leave in pending
+- If no tags entered → skip pending check
+- Matching: any tag overlap via Postgres `&&` operator
+- Conversation state: `CREATING_LIST_PENDING_CHECK(newListId)`
+- Tests: matching logic, all 3 actions, no matches case
+
+---
+
+## TK-260 (TYK-125) — Archive screen with retrospective stats
+
+**Epic:** List Lifecycle · **Estimate:** 2pt · **Priority:** Medium · **Deps:** TK-252, TK-182
+
+Separate screen for viewing closed/archived lists.
+
+**Acceptance:**
+- `📦 Archive` in Main menu (update TK-181)
+- Screen "📦 Archive": tabs "Completed" / "Archived" / "All closed"
+- Sort: closed_at DESC
+- Each item: name + type icon + "Closed N days ago" + "5/7 items done"
+- Tap → read-only list view with actions: `🔄 Reopen`, `📦 Move to archive`, `🔼 Restore`, `🗑️ Delete permanently`
+- Stats summary at top: "X completed, Y archived this month"
+- Conversation state: `ARCHIVE` → `ARCHIVED_LIST_VIEW(listId)`
+- Tests: rendering, filter, transitions, permissions
+
+---
+
 # Phase 2 — Quality of Life
 
 ## Recurring & Routine
@@ -1483,6 +1673,176 @@ Cron Sunday.
 - LLM generates 2-3 insights with concrete examples
 - Once a month auto-send or on-demand `/insights`
 - Cache results — don't generate more than once per week
+
+---
+
+## Phase 3 Extensions — Advanced NL + Smart Recurring
+
+Added during Phase 1.6 planning. Multi-intent NL parsing, pre-event reminders, and post-MVP smart recurring suggestions.
+
+### TK-317 (TYK-127) — pre_event_reminders migration + entity + presets
+
+**Epic:** Natural Language Input · **Estimate:** 1pt · **Priority:** High · **Foundation, blocks TK-318**
+
+Migration and entity field for multi-level reminders BEFORE due_at.
+
+**Acceptance:**
+- `V?__pre_event_reminders.sql`: `ALTER tasks ADD COLUMN pre_event_reminders JSONB NOT NULL DEFAULT '[]'`
+- JSON format: `[{"offset_iso": "-PT336H", "label": "2 weeks before"}, ...]` (negative ISO-8601 durations)
+- Entity: `Task.preEventReminders: List<PreEventReminder>` where `PreEventReminder = record(offsetIso: Duration, label: String?)`
+- Preset profiles: MINIMAL [-1d, 0d], SOFT [-3d, -1d, 0d], AGGRESSIVE [-14d, -7d, -3d, -1d, 0d], CUSTOM
+- Validation: all offsets ≤ 0, max 10 per task, no duplicates
+- Service `PreEventReminderService.applyPreset` + `applyCustom`
+- Tests: serialization, presets, validation
+
+---
+
+### TK-315 (TYK-126) — Multi-intent NL parser
+
+**Epic:** Natural Language Input · **Estimate:** 3pt · **Priority:** High · **Deps:** TK-311, TK-303 · **Complex (ultrathink-eligible)**
+
+Extends TK-311 single-task NL to compound intents (create list + add items + recurrence + reminders).
+
+**Examples:**
+- "створи список покупок: яблука, томати, макарони" → CREATE_LIST(checklist) + ADD_ITEMS([3 items])
+- "нагадай через пів року замінити фільтр" → CREATE_TASK з due_at = +6 months + AGGRESSIVE pre-event preset
+- "щодня тренування 30 хвилин з нагадуванням за 1 годину" → CREATE_LIST(routine) + recurrence + pre-event
+
+**Acceptance:**
+- LLM schema extended with intent enum: CREATE_TASK, CREATE_LIST, CREATE_LIST_WITH_ITEMS, CREATE_TASK_WITH_REMINDERS
+- Compound result can have multiple intents
+- `IntentOrchestrator` executes compound intents transactionally
+- Confirmation preview: "I'll create list 'X' with 3 items. Proceed?"
+- Confidence < 0.7 → ambiguity dialog (TK-313)
+- Tests: 20+ NL examples, schema validation, fallback to single intent
+
+---
+
+### TK-316 (TYK-128) — Reminder schedule extraction
+
+**Epic:** Natural Language Input · **Estimate:** 2pt · **Priority:** High · **Deps:** TK-311, TK-317
+
+NL parser extracts reminder schedule from text, maps to presets/custom durations.
+
+**Examples:**
+- "за 2 тижні, тиждень і 3 дні до того" → CUSTOM [-14d, -7d, -3d]
+- "багато нагадувань" / "наполегливо" → AGGRESSIVE preset
+- "тільки в день" → MINIMAL
+- Heuristic defaults by due_at horizon: <1d → MINIMAL, 1-7d → SOFT, >1m → AGGRESSIVE
+
+**Acceptance:**
+- LLM schema returns `reminder_schedule: {preset, offsets?}`
+- Confirmation prompt on ambiguity: "I'll set 4 reminders (2w, 1w, 3d, on the day). OK?"
+- Tests: 15+ NL examples, default heuristics, edge cases
+
+---
+
+### TK-318 (TYK-129) — Pre-event reminder cron
+
+**Epic:** Natural Language Input · **Estimate:** 2pt · **Priority:** High · **Deps:** TK-317, TK-143
+
+Cron that sends pre-event reminders per task.preEventReminders (separate from overdue from TK-145).
+
+**Acceptance:**
+- Cron every 5 min (fine-grained)
+- For each active task with future due_at and non-empty preEventReminders:
+  - Check each offset: is reminder_time = due_at + offset in [now - 5min, now]?
+  - If yes and not yet sent → send notification, log to pre_event_reminder_log
+- Format: "🔔 Reminder: '[task title]' is due [in 2 weeks / tomorrow / today]"
+- Respect quiet hours (postpone but not beyond next interval)
+- Multi-user: notify owner + opt-in Nudgers
+- Migration: `V?__pre_event_reminder_log.sql` (task_id, reminder_offset, sent_at) UNIQUE
+- Tests: cron logic per offsets, quiet hours, dedupe, edge cases
+
+---
+
+### TK-319 (TYK-130) — Read-intent NL queries
+
+**Epic:** Natural Language Input · **Estimate:** 2pt · **Priority:** Medium · **Deps:** TK-311
+
+NL queries for reading state (not creating).
+
+**Examples:**
+- "що в мене сьогодні?" → list of today's tasks
+- "які списки відкриті?" → active lists with progress
+- "коли треба замінити фільтр?" → search task → due_at
+- "що я зробив за тиждень?" → completed last 7 days
+
+**Acceptance:**
+- LLM schema with read-intents: QUERY_TASKS_BY_DATE, QUERY_LISTS, QUERY_TASK_DETAILS, QUERY_HISTORY, QUERY_MEMBERS
+- `NlQueryService` maps intent → existing services (TaskService.findToday, etc.)
+- Output: Markdown + inline keyboard for navigation
+- Disambiguation: "What time period?" with quick buttons
+- Tests: 15+ query examples, ambiguity dialog
+
+---
+
+### TK-335 (TYK-131) — Rule-based recurring pattern library
+
+**Epic:** Smart Recurring (post-MVP) · **Estimate:** 2pt · **Priority:** Medium
+
+Keyword → suggested interval library. Cheap detection before LLM call (TK-337).
+
+**Acceptance:**
+- Static patterns or table `recurring_patterns`: keywords, suggested_interval, category
+- Seed: фільтр/filter → 6mo, ТО/service → 6mo, оплата/bill → monthly, доктор → 6mo, техогляд → 1y, стрижка → monthly, податки → yearly, паспорт → 10y
+- Service `RecurringPatternMatcher.match(taskTitle) → Optional<SuggestedInterval>`
+- Case-insensitive, return highest-specificity match
+- Tests: all seed patterns, no-match, partial matches
+
+---
+
+### TK-336 (TYK-132) — Recurring suggestion prompt at completion
+
+**Epic:** Smart Recurring (post-MVP) · **Estimate:** 1pt · **Priority:** Medium · **Deps:** TK-335
+
+On task complete, if pattern matched, suggest creating next reminder.
+
+**Acceptance:**
+- Listener on `TaskCompletedEvent`
+- Skip if task already has recurrence_rule
+- Match via TK-335 → prompt: "✨ 'X' looks like it recurs. Set reminder for [interval]? [Yes / Custom / No]"
+- Yes → create Task with due_at = now + interval, link to parent_task_id
+- Custom → date picker
+- No → dismiss for this pattern (Redis cache 30d)
+- Skip if user has `recurring_suggestions_off` (TK-338 toggle)
+- Tests: all 3 responses, dismiss persistence
+
+---
+
+### TK-337 (TYK-133) — LLM fallback for unknown patterns
+
+**Epic:** Smart Recurring (post-MVP) · **Estimate:** 2pt · **Priority:** Medium · **Deps:** TK-301, TK-335, TK-336
+
+Hybrid LLM fallback when rule didn't match but pattern of similar tasks exists.
+
+**Acceptance:**
+- Listener runs after TK-336 if no rule match
+- Check: > 3 similar completed tasks (string similarity / keyword overlap)
+- If yes → LLM call with context: "User completed '[task]'. Similar past: [...]. Should recur? Suggest interval."
+- Schema: `{should_suggest: boolean, interval_iso: string?, confidence: number}`
+- Confidence > 0.7 → trigger TK-336 prompt
+- Caching: per-user (task_title_hash) → response, TTL 90d
+- Rate limit: 1 LLM call per user per 24h (cost control)
+- Tests: hybrid logic, cache, confidence threshold
+
+---
+
+### TK-338 (TYK-134) — User feedback loop for suggestions
+
+**Epic:** Smart Recurring (post-MVP) · **Estimate:** 2pt · **Priority:** Low · **Deps:** TK-336, TK-337
+
+Feedback loop to improve suggestions over time.
+
+**Acceptance:**
+- `V?__recurring_suggestion_feedback.sql`: id, user_id, task_title, suggested_interval, user_response (ACCEPTED/REJECTED/CUSTOM), custom_interval?, feedback_at
+- Log on each Yes/No/Custom response
+- User setting toggle: `recurring_suggestions` (ON/OFF), default ON
+- Weekly job: analyze feedback last 90d
+  - Pattern with >70% accept → boost confidence
+  - Pattern with <30% accept → suppress for other users
+- User-specific learning: always-reject tag → skip future suggestions for that tag
+- Tests: feedback logging, aggregation, suppression
 
 ---
 
