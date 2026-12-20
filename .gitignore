@@ -42,3 +42,5 @@ logs/
 *.bak
 *.swp
 *.tmp
+
+.claude/settings.local.json

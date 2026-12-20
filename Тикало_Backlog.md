@@ -128,6 +128,39 @@
 
 ---
 
+## Phase 1.6 — List Lifecycle
+**Goal:** lifecycle states + carry-over + tags + retrospective archive · **Duration:** ~3-4 тижні · **Tickets:** 10
+
+Введено під час Phase 2 planning — списки накопичувались без life-cycle, UX деградував. Structural completion of lists model.
+
+### Epic: Foundation
+| ID | Title | Priority | Est. | Tags |
+|---|---|---|---|---|
+| TK-251 | Migration: list lifecycle status + tags + auto_close | 🔴 Critical | 1 | backend |
+| TK-252 | List lifecycle states (ACTIVE/COMPLETED/ARCHIVED) service layer | 🔴 Critical | 2 | backend |
+| TK-255 | pending_items table + entity + service | 🔴 Critical | 1 | backend |
+
+### Epic: Close & carry-over
+| ID | Title | Priority | Est. | Tags |
+|---|---|---|---|---|
+| TK-256 | "Save for later" action — from task in list view | 🟠 High | 2 | backend |
+| TK-254 | Close list flow with carry-over decision | 🔴 Critical | 3 | backend |
+| TK-253 | Auto-close detection (all done → prompt or auto) | 🟠 High | 2 | backend |
+
+### Epic: Tags & matching
+| ID | Title | Priority | Est. | Tags |
+|---|---|---|---|---|
+| TK-259 | List tags UI — add / remove / suggest common | 🟠 High | 2 | backend |
+| TK-258 | New list — match pending items by tags | 🟠 High | 2 | backend |
+
+### Epic: Retrospective
+| ID | Title | Priority | Est. | Tags |
+|---|---|---|---|---|
+| TK-257 | Pending items screen — view / restore / drop | 🟠 High | 2 | backend |
+| TK-260 | Archive screen — view closed lists with retrospective stats | 🟡 Medium | 2 | backend |
+
+---
+
 ## Phase 2 — Quality of Life
 **Goal:** зручність щоденного використання · **Duration:** 4–5 тижнів · **Tickets:** 17
 
@@ -268,12 +301,13 @@
 |---|---|---|---|
 | **Phase 1 — Core MVP** | **27** | **~36** | **5 тижнів** |
 | **Phase 1.5 — Menu UX & Sharing** | **16** | **~30** | **~6 тижнів** |
+| **Phase 1.6 — List Lifecycle** | **10** | **~19** | **~3-4 тижні** |
 | Phase 2 — Quality of Life | 17 | ~30 | 4–5 тижнів |
-| Phase 3 — AI Layer | 13 | ~24 | 5–7 тижнів |
+| Phase 3 — AI Layer (+ NL ext. + Smart Recurring) | 22 | ~38 | 7–9 тижнів |
 | Phase 4 — Family & Motivation | 8 | ~14 | 3–4 тижні |
 | Phase 5 — Integrations | 7 | ~17 | 4–6 тижнів |
 | Phase 6 — Multi-client (опційно) | 5 | ~30 | flexible |
-| **TOTAL (Phase 1-5)** | **88** | **~151** | **~7-8 місяців full-time** |
+| **TOTAL (Phase 1-5)** | **107** | **~184** | **~9-10 місяців full-time** |
 
 **Якщо part-time** (вечори + вихідні, реалістично ~2–3 год/день): **~10–14 місяців до Phase 5**.
 
